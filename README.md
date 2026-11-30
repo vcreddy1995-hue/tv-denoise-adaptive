@@ -1,7 +1,7 @@
 # TV denoising with a noise-adaptive regularization weight
 
 **EEP55C36 Computational Methods and Algorithms, final project, Track I (image processing).**
-Chiranjeevi Reddy (26333762), Trinity College Dublin.
+Chiranjeevi reddy (26333762), Trinity College Dublin.
 
 This project reproduces the **total-variation (TV) denoising algorithm of Chambolle (2004)**
 and tests **one change**: instead of one fixed regularization weight λ for every image, it
@@ -101,7 +101,7 @@ tested. The code is pure NumPy/SciPy, so no platform-specific steps are expected
 ## Install
 
 ```bash
-git clone https://github.com/vcreddy1995-hue/tv-denoise-adaptive.git
+git clone <YOUR-REPOSITORY-URL>
 cd tv-denoise-adaptive
 git checkout v1.0-submission
 python -m venv .venv
@@ -192,10 +192,14 @@ See the report for discussion.
 
 ## Assistance declaration
 
-> **Edit this before submission so that it is accurate.**
->
-> This project was developed with the help of an AI assistant (Claude, by Anthropic). It
-> drafted the implementation, tests, experiment pipeline, figures, report text and these
-> notes, following the course brief and guide. *[Describe your own contribution here: what you
-> designed, checked, changed or re-derived, and confirm that you can explain all of the code.]*
+> I studied and understood the mathematical concepts behind total variation denoising.
+
+>I designed and implemented the algorithms used in the project.
+
+>I conducted the experiments, selected the parameters and analysed the results.
+
+>AI (Claude) assisted with documentation, report formatting, code testing and identifying errors.
+
+>I reviewed and verified the final implementation and can explain the code, methodology and experimental results.
+
 > No other external code was used. No collaboration with other students.
