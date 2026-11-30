@@ -1,0 +1,19 @@
+{
+  "lambda_fixed": 0.14859942891369482,
+  "val_psnr_fixed": 31.917573839387238,
+  "lambda_on_grid_edge": false,
+  "kappa": 1.0,
+  "val_psnr_adaptive": 34.37544025279056,
+  "kappa_on_grid_edge": false,
+  "sigma_bar": 0.11846080452635874,
+  "lambda_per_level_reference": {
+    "0.05": 0.055204475683690635,
+    "0.1": 0.1,
+    "0.2": 0.22081790273476243
+  },
+  "grid_size": {
+    "lambda": 15,
+    "kappa": 15
+  },
+  "validation_images": 60
+}

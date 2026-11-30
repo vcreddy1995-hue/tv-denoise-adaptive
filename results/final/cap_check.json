@@ -1,0 +1,14 @@
+{
+  "capped_runs_in_test": 130,
+  "capped_by_group": {
+    "sigma=0.05 | baseline": 30,
+    "sigma=0.05 | ablation": 30,
+    "sigma=0.10 | baseline": 18,
+    "texture sigma=0.05 | baseline": 30,
+    "texture sigma=0.05 | ablation": 22
+  },
+  "rechecked": 25,
+  "max_abs_psnr_change_db": 0.010840577292725584,
+  "mean_psnr_change_db": 0.0030801222171726295,
+  "max_relative_gap_at_cap": 0.0005570808595426437
+}
