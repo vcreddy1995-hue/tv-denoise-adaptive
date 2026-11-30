@@ -64,38 +64,43 @@ def make_image(seed: int, size: int = 96, sigma: float = 0.1) -> tuple[np.ndarra
 def make_textured_image(
     seed: int,
     size: int = 96,
-    sigma: float = 0.1,
-    cell: int = 3,
-    amplitude: float = 0.12,
-    region_frac: float = 0.45,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    sigma: float = 0.05,
+    cell: int = 2,
+    amplitude: float = 0.2,
+    region_frac: float = 0.6,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Stress-case image: the guide's image plus a checkerboard added to a square region.
 
-    The checkerboard has period 2*cell pixels, values +/- amplitude/2 around the underlying
-    image, and a random phase so it is not aligned with the noise estimator's pixel pairs.
+    The checkerboard has square cells of `cell` pixels, values +/- amplitude/2 around the
+    underlying image, and a random phase so it is not aligned with the noise estimator's
+    pixel pairs. Fine, real texture like this is exactly what a small-TV prior removes, and
+    it also inflates the MAD noise estimate (adjacent-pixel differences straddle cell edges).
 
     Parameters
     ----------
-    seed, size, sigma : as in :func:`make_image`.
+    seed, size, sigma : as in :func:`make_image` (shapes are identical for the same seed).
     cell : int, side of one checkerboard square in pixels.
     amplitude : float, peak-to-peak checkerboard contrast.
     region_frac : float, side of the textured square as a fraction of `size`.
 
     Returns
     -------
-    clean, noisy, texture_mask : (size, size) arrays; texture_mask is boolean.
+    clean : (size, size) clean image including texture.
+    noisy : (size, size) clean + N(0, sigma^2) noise.
+    texture_mask : (size, size) bool, True inside the textured square.
+    texture : (size, size) the added checkerboard component (zero outside the mask).
     """
-    clean, _ = make_image(seed, size=size, sigma=0.0)
+    base, _ = make_image(seed, size=size, sigma=0.0)
     rng = np.random.default_rng(10_000 + seed)  # separate stream for texture placement
     side = int(round(region_frac * size))
     r0, c0 = rng.integers(0, size - side + 1, size=2)
     phase_r, phase_c = rng.integers(0, 2 * cell, size=2)
     yy, xx = np.mgrid[:side, :side]
     board = (((yy + phase_r) // cell + (xx + phase_c) // cell) % 2) * 2.0 - 1.0
-    clean = clean.copy()
-    clean[r0:r0 + side, c0:c0 + side] += 0.5 * amplitude * board
-    mask = np.zeros((size, size), dtype=bool)
-    mask[r0:r0 + side, c0:c0 + side] = True
+    texture = np.zeros((size, size))
+    texture[r0:r0 + side, c0:c0 + side] = 0.5 * amplitude * board
+    mask = texture != 0
+    clean = base + texture
     noise_rng = np.random.default_rng(20_000 + seed)
     noisy = clean + sigma * noise_rng.normal(size=clean.shape)
-    return clean, noisy, mask
+    return clean, noisy, mask, texture
