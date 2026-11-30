@@ -121,8 +121,8 @@ bias, which is a real stress for the estimator. Chosen as the stress case.
 
 ## 7. History rewrite (author name only)
 
-The commit author name and email were corrected on all commits with `git filter-branch`.
+The commit author name and email were corrected, and the AI co-author trailers were removed from commit messages (the AI assistance is disclosed in the README and the report instead), using `git filter-branch`.
 Contents and dates are unchanged, but the hashes changed. `results/final/environment.json` and
 the report still cite the hashes from before the rewrite:
-`ddf46fa` → `45e1d8a` (scaling, validation, test, stress, timing stages) and
-`6f0ea90` → `676fb9a` (capcheck stage).
+`ddf46fa` → `0e71d2b` (scaling, validation, test, stress, timing stages) and
+`6f0ea90` → `77807fb` (capcheck stage).
