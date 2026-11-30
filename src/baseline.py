@@ -52,7 +52,7 @@ class TVResult:
     iterations : number of fixed-point iterations performed.
     gap : final duality gap F(u) - D(p) (absolute, not per pixel); NaN if never checked.
     converged : True if the relative-gap tolerance was met within max_iter.
-    gap_history : list of (iteration, gap) pairs, filled when record_history=True.
+    gap_history : list of (iteration, gap, F(u)) triples, filled when record_history=True.
     """
 
     u: np.ndarray
@@ -84,7 +84,7 @@ def chambolle_tv(
     max_iter : int, iteration cap (or exact count when rtol is None).
     rtol : float or None, relative duality-gap tolerance G/F(u); None = fixed count.
     check_every : int, how often (in iterations) the gap is evaluated.
-    record_history : bool, store (iteration, gap) pairs in the result.
+    record_history : bool, store (iteration, gap, F(u)) triples in the result.
 
     Returns
     -------
@@ -119,15 +119,15 @@ def chambolle_tv(
         if rtol is not None and (k % check_every == 0 or k == max_iter):
             gap, primal = duality_gap(p1, p2, f, lam, return_primal=True)
             if record_history:
-                history.append((k, gap))
+                history.append((k, gap, primal))
             if gap <= rtol * primal:
                 converged = True
                 break
 
     if rtol is None:
-        gap = duality_gap(p1, p2, f, lam)
+        gap, primal = duality_gap(p1, p2, f, lam, return_primal=True)
         if record_history:
-            history.append((k, gap))
+            history.append((k, gap, primal))
 
     u = f - lam * div(p1, p2)
     return TVResult(u, p1, p2, float(lam), k, float(gap), converged, history)

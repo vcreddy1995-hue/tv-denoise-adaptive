@@ -120,7 +120,7 @@ def test_dual_field_stays_feasible(solved):
 
 def test_gap_is_nonnegative_decreases_and_meets_tolerance(solved):
     f, _, res = solved
-    gaps = np.array([g for _, g in res.gap_history])
+    gaps = np.array([g for _, g, _ in res.gap_history])
     assert np.all(gaps >= -1e-9)
     assert gaps[-1] < gaps[0]
     assert res.converged
