@@ -196,7 +196,6 @@ See the report for discussion.
 >
 > This project was developed with the help of an AI assistant (Claude, by Anthropic). It
 > drafted the implementation, tests, experiment pipeline, figures, report text and these
-> notes, following the course brief and guide. Commits made during that session carry a
-> `Co-Authored-By: Claude` trailer. *[Describe your own contribution here: what you
+> notes, following the course brief and guide. *[Describe your own contribution here: what you
 > designed, checked, changed or re-derived, and confirm that you can explain all of the code.]*
 > No other external code was used. No collaboration with other students.
