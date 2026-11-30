@@ -1,6 +1,6 @@
 {
   "name": "smoke",
-  "description": "Installation check (~1 minute): tiny version of every stage, both methods. NOT the scientific evaluation.",
+  "description": "Installation check (~40 s): tiny version of every stage, both methods, on DEVELOPMENT seeds (never test seeds). NOT the scientific evaluation.",
   "output_dir": "results/smoke",
   "workers": 2,
   "image_size": 64,
@@ -58,14 +58,14 @@
   },
   "test": {
     "seeds": {
-      "split": "test",
+      "split": "development",
       "count": 4
     }
   },
   "stress": {
     "texture": {
       "seeds": {
-        "split": "stress",
+        "split": "development",
         "count": 4
       },
       "sigmas": [
@@ -78,7 +78,7 @@
     },
     "extrapolation": {
       "seeds": {
-        "split": "test",
+        "split": "development",
         "count": 4
       },
       "sigma": 0.3
@@ -90,7 +90,7 @@
   },
   "timing": {
     "seeds": {
-      "split": "test",
+      "split": "development",
       "count": 1
     },
     "repeats": 2,

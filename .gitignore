@@ -15,6 +15,7 @@ env/
 
 # Large or regenerable outputs (small CSV/PNG results ARE committed)
 results/smoke/
+results/demo/
 results/**/raw_*.npy
 
 # LaTeX build files (report.pdf IS committed)
