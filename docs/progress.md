@@ -23,3 +23,20 @@ The paper's constrained-problem algorithm (Section 4) is discussed as related wo
 - Ablation: the modified pipeline with σ̂ frozen to a constant.
 
 **Next:** implement operators and the baseline solver, then verification checks.
+
+## 2. Baseline implemented
+
+- `src/operators.py`: `grad`/`div` exactly as in the guide (forward differences, zero last
+  row/column; `div` = negative adjoint). Added TV, primal F(u), dual D(p) and the duality gap.
+- `src/baseline.py`: Chambolle's fixed-point iteration, tau = 1/8, p^0 = 0, u = f - lam div p.
+- **Stopping-rule decision.** A per-pixel absolute gap tolerance needed >15,000 iterations at
+  lam = 0.2, because the gap grows with lam. Switched to the *relative* duality gap
+  G/F(u) <= 1e-4 (checked every 20 iterations, cap 10,000). Development check on seed 3,
+  sigma in {0.05, 0.1, 0.2}, lam in [0.02, 0.4] against 60,000-iteration references: PSNR
+  shortfall at this tolerance was at most ~0.015 dB, much smaller than the method
+  differences being studied. The gap certifies optimality (0.5||u - u*||^2 <= G), unlike a
+  small change between iterates.
+- Observation: iterations grow quickly with lam (about 200 iterations at lam = 0.02 vs about
+  10,000 at lam = 0.4). Any rule that picks larger lam will pay in runtime.
+
+**Next:** verification tests.
