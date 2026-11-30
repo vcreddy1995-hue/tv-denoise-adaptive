@@ -4,31 +4,105 @@
   "output_dir": "results/final",
   "workers": 2,
   "image_size": 96,
-  "noise_levels": [0.05, 0.10, 0.20],
-  "solver": {"tau": 0.125, "rtol": 1e-4, "max_iter": 10000, "check_every": 20},
+  "noise_levels": [
+    0.05,
+    0.1,
+    0.2
+  ],
+  "solver": {
+    "tau": 0.125,
+    "rtol": 0.0001,
+    "max_iter": 10000,
+    "check_every": 20
+  },
   "scaling": {
-    "seeds": {"split": "development", "count": 10},
-    "sigmas": [0.03, 0.05, 0.10, 0.20, 0.30],
-    "lambda_bounds": [0.005, 1.0],
+    "seeds": {
+      "split": "development",
+      "count": 10
+    },
+    "sigmas": [
+      0.03,
+      0.05,
+      0.1,
+      0.2,
+      0.3
+    ],
+    "lambda_bounds": [
+      0.005,
+      1.0
+    ],
     "xatol": 0.02,
-    "convergence": {"sigma": 0.10, "lambdas": [0.05, 0.10, 0.20], "iterations": 10000, "check_every": 20}
+    "convergence": {
+      "sigma": 0.1,
+      "lambdas": [
+        0.05,
+        0.1,
+        0.2
+      ],
+      "iterations": 10000,
+      "check_every": 20
+    }
   },
   "validation": {
-    "seeds": {"split": "validation", "count": 20},
-    "lambda_grid": {"min": 0.025, "max": 0.4, "n": 15},
-    "kappa_grid": {"min": 0.25, "max": 4.0, "n": 15}
+    "seeds": {
+      "split": "validation",
+      "count": 20
+    },
+    "lambda_grid": {
+      "min": 0.025,
+      "max": 0.4,
+      "n": 15
+    },
+    "kappa_grid": {
+      "min": 0.25,
+      "max": 4.0,
+      "n": 15
+    }
   },
-  "test": {"seeds": {"split": "test", "count": 30}},
+  "test": {
+    "seeds": {
+      "split": "test",
+      "count": 30
+    }
+  },
   "stress": {
-    "texture": {"seeds": {"split": "stress", "count": 30}, "sigmas": [0.05, 0.10],
-                "cell": 2, "amplitude": 0.2, "region_frac": 0.6},
-    "extrapolation": {"seeds": {"split": "test", "count": 30}, "sigma": 0.30}
+    "texture": {
+      "seeds": {
+        "split": "stress",
+        "count": 30
+      },
+      "sigmas": [
+        0.05,
+        0.1
+      ],
+      "cell": 2,
+      "amplitude": 0.2,
+      "region_frac": 0.6
+    },
+    "extrapolation": {
+      "seeds": {
+        "split": "test",
+        "count": 30
+      },
+      "sigma": 0.3
+    }
+  },
+  "capcheck": {
+    "per_group": 5,
+    "max_iter_long": 60000
   },
   "timing": {
-    "seeds": {"split": "test", "count": 5},
+    "seeds": {
+      "split": "test",
+      "count": 5
+    },
     "repeats": 5,
     "sigma_estimate_repeats": 500,
-    "sizes": [64, 128, 256],
+    "sizes": [
+      64,
+      128,
+      256
+    ],
     "size_iterations": 200
   }
 }

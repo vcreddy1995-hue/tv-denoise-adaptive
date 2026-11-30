@@ -397,3 +397,50 @@ def stage_timing(cfg: dict, out: Path, tuning: dict) -> None:
     write_csv(out / "timing_size.csv", size_rows)
     (out / "timing_sigma_estimate.json").write_text(json.dumps(
         {"image_size": size, "seconds_per_call": sigma_cost, "repeats": n_rep}, indent=2))
+
+
+# ------------------------------------------------------------------ stage: iteration-cap check
+
+
+def _capcheck_job(args):
+    row, size, solver, tuning, stress_cfg, max_iter_long = args
+    kind = "textured" if row["setting"].startswith("texture") else "plain"
+    clean, noisy, *_ = get_case(kind, row["seed"], row["sigma"], size, stress_cfg)
+    lam = row["lam"]
+    capped = chambolle_tv(noisy, lam, **solver)
+    long = chambolle_tv(noisy, lam, **{**solver, "max_iter": max_iter_long})
+    from .operators import primal_objective
+    return {"setting": row["setting"], "seed": row["seed"], "variant": row["variant"], "lam": lam,
+            "iterations_capped": capped.iterations,
+            "relative_gap_at_cap": capped.gap / primal_objective(capped.u, noisy, lam),
+            "psnr_capped": psnr(capped.u, clean), "iterations_long": long.iterations,
+            "converged_long": int(long.converged), "psnr_long": psnr(long.u, clean),
+            "psnr_change": psnr(long.u, clean) - psnr(capped.u, clean)}
+
+
+def stage_capcheck(cfg: dict, out: Path, workers: int, tuning: dict) -> dict:
+    """Quantify the effect of the iteration cap on runs that stopped at max_iter.
+
+    Re-solves up to `per_group` capped test cases per (setting, variant) with a much larger
+    cap and records the PSNR change. Answers: could the cap bias the comparison?
+    """
+    cc = cfg["capcheck"]
+    rows = [r for r in read_csv(out / "test_cases.csv") if r["converged"] == 0]
+    groups: dict = {}
+    for r in rows:
+        groups.setdefault((r["setting"], r["variant"]), []).append(r)
+    chosen = [r for g in groups.values() for r in sorted(g, key=lambda x: x["seed"])[:cc["per_group"]]]
+    jobs = [(r, cfg["image_size"], cfg["solver"], tuning, cfg["stress"]["texture"], cc["max_iter_long"])
+            for r in chosen]
+    res = run_parallel(_capcheck_job, jobs, workers) if jobs else []
+    summary = {"capped_runs_in_test": len(rows),
+               "capped_by_group": {f"{k[0]} | {k[1]}": len(v) for k, v in groups.items()},
+               "rechecked": len(res)}
+    if res:
+        write_csv(out / "cap_check.csv", res)
+        ch = np.array([r["psnr_change"] for r in res])
+        summary.update({"max_abs_psnr_change_db": float(np.max(np.abs(ch))),
+                        "mean_psnr_change_db": float(ch.mean()),
+                        "max_relative_gap_at_cap": float(max(r["relative_gap_at_cap"] for r in res))})
+    (out / "cap_check.json").write_text(json.dumps(summary, indent=2))
+    return summary

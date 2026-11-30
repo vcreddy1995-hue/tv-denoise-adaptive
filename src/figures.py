@@ -26,8 +26,8 @@ from .metrics import psnr  # noqa: E402
 
 STYLE = {
     "baseline": {"color": "#257de0", "marker": "o", "label": "Baseline (fixed λ)"},
-    "modified": {"color": "#f47230", "marker": "s", "label": "Modified (λ = κ·σ̂)"},
-    "ablation": {"color": "#00b894", "marker": "^", "label": "Ablation (λ = κ·σ̄, constant)"},
+    "modified": {"color": "#f47230", "marker": "s", "label": r"Modified ($\lambda=\kappa\hat{\sigma}$)"},
+    "ablation": {"color": "#00b894", "marker": "^", "label": r"Ablation ($\lambda=\kappa\bar{\sigma}$, constant)"},
     "ref_oracle_sigma": {"color": "#666666", "marker": "D", "label": "Reference: κ·σ (true σ)"},
     "ref_per_level": {"color": "#999999", "marker": "v", "label": "Reference: λ tuned per level"},
 }
@@ -40,7 +40,20 @@ plt.rcParams.update({
     "axes.grid": True, "grid.color": GRID, "grid.linewidth": 0.6, "axes.axisbelow": True,
     "axes.spines.top": False, "axes.spines.right": False, "lines.linewidth": 2,
     "savefig.dpi": 200, "figure.dpi": 100, "legend.frameon": False,
+    "mathtext.default": "regular",
 })
+SIG_HAT, SIG_BAR = r"$\hat{\sigma}$", r"$\bar{\sigma}$"
+
+
+def _plain_log_ticks(ax, axis="both"):
+    """Plain decimal tick labels on log axes (no 10^x notation)."""
+    from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter
+    fmt = FuncFormatter(lambda v, _: f"{v:g}")
+    for name in (["x", "y"] if axis == "both" else [axis]):
+        a = getattr(ax, f"{name}axis")
+        a.set_major_locator(LogLocator(base=10, subs=(1.0, 2.0, 5.0)))
+        a.set_major_formatter(fmt)
+        a.set_minor_formatter(NullFormatter())
 
 
 def _save(fig, out: Path, name: str) -> None:
@@ -168,7 +181,7 @@ def fig_overall(cfg, out, tuning, test_rows, summary, scaling_fit):
     ax2.axhline(tuning["lambda_fixed"], color=STYLE["baseline"]["color"], linewidth=2,
                 label=f"Baseline λ = {tuning['lambda_fixed']:.3f}")
     ax2.axhline(tuning["kappa"] * tuning["sigma_bar"], color=STYLE["ablation"]["color"], linewidth=2,
-                linestyle=(0, (4, 2)), label=f"Ablation λ = κσ̄ = {tuning['kappa'] * tuning['sigma_bar']:.3f}")
+                linestyle=(0, (4, 2)), label=rf"Ablation $\lambda=\kappa\bar{{\sigma}}$ = {tuning['kappa'] * tuning['sigma_bar']:.3f}")
     grid = np.linspace(min(sig_all) * 0.8, max(sig_all) * 1.05, 50)
     if scaling_fit:
         ax2.plot(grid, scaling_fit["prefactor"] * grid ** scaling_fit["slope"], color=INK2,
@@ -183,7 +196,7 @@ def fig_overall(cfg, out, tuning, test_rows, summary, scaling_fit):
     ax2.set_xlabel("true noise level σ")
     ax2.set_ylabel("λ used")
     ax2.set_xlim(grid[0], grid[-1])
-    ax2.set_ylim(0, None)
+    ax2.set_ylim(0, max(r["lam"] for r in mod) * 1.45)
     ax2.set_title("(b) Regularization weight chosen by each rule")
     ax2.legend(loc="upper left", fontsize=6.2)
     fig.tight_layout(w_pad=1.5)
@@ -206,13 +219,13 @@ def fig_stress(cfg, out, tuning, test_rows, summary):
     r0, c0 = rr.min(), cc.min()
     crop = (slice(r0, r0 + 24), slice(c0, c0 + 24))
 
-    fig = plt.figure(figsize=(7.2, 3.6))
-    gs = fig.add_gridspec(2, 4, height_ratios=[1, 1.05], hspace=0.55, wspace=0.45)
+    fig = plt.figure(figsize=(7.2, 3.9))
+    gs = fig.add_gridspec(2, 4, height_ratios=[1, 1.1], hspace=0.5, wspace=0.45, top=0.86)
     tr = {v: r["texture_retention"] for v in ("baseline", "modified")
           for r in _by(test_rows, setting=setting, variant=v, seed=seed)}
     for j, (img, title) in enumerate([(clean, "Clean (24×24 crop)"), (noisy, f"Noisy σ={sg:.2f}"),
                                       (b.u, f"Baseline λ={b.lam:.3f}\nretained {tr['baseline']:.0%}"),
-                                      (m.u, f"Modified λ={m.lam:.3f} (σ̂={s_hat:.3f})\nretained {tr['modified']:.0%}")]):
+                                      (m.u, f"Modified λ={m.lam:.3f} ({SIG_HAT}={s_hat:.3f})\nretained {tr['modified']:.0%}")]):
         ax = fig.add_subplot(gs[0, j])
         ax.imshow(img[crop], cmap="gray", vmin=0, vmax=1, interpolation="nearest")
         ax.set_title(title, fontsize=7.2)
@@ -233,7 +246,7 @@ def fig_stress(cfg, out, tuning, test_rows, summary):
         ax.plot([i - 0.2, i + 0.2], [np.median(ratio)] * 2, color=INK, linewidth=1.5)
     ax.axhline(1, color=INK2, linewidth=0.8)
     ax.set_xticks(range(len(groups)), [g[0] for g in groups])
-    ax.set_ylabel("σ̂ / true σ")
+    ax.set_ylabel(f"{SIG_HAT} / true σ")
     ax.set_title("(b) Texture inflates the MAD noise estimate (bar: median)")
 
     # (c) dPSNR in the stress settings
@@ -254,15 +267,17 @@ def fig_stress(cfg, out, tuning, test_rows, summary):
                    jitter_seed=10 + i)
     ax.axhline(0, color=INK2, linewidth=0.8)
     ax.set_yscale("symlog", linthresh=1.0)
+    from matplotlib.ticker import FuncFormatter
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
     ax.set_xticks(range(len(labels)), labels)
     ax.set_ylabel("ΔPSNR (dB, symlog)")
     ax.set_title("(c) Stress cases: modified minus …")
     h = [plt.Line2D([], [], color=STYLE["modified"]["color"], marker="s", linestyle="", label="… baseline"),
          plt.Line2D([], [], color=STYLE["ref_oracle_sigma"]["color"], marker="D", linestyle="",
                     label="… true-σ reference")]
-    ax.legend(handles=h, loc="upper left")
-    fig.suptitle(f"Stress cases. Top: textured test image (seed {seed}, σ={sg:.2f}); TV erases fine texture "
-                 "and a biased σ̂ makes it worse", fontsize=8.5, y=0.99)
+    ax.legend(handles=h, loc="lower right", markerscale=0.7, handletextpad=0.2)
+    fig.suptitle(f"Stress cases. Top: textured test image (seed {seed}, σ={sg:.2f}): TV erases fine texture, "
+                 f"and an inflated {SIG_HAT} makes λ larger", fontsize=8.5, y=0.995)
     _save(fig, out, "fig3_stress")
 
 
@@ -296,6 +311,7 @@ def fig_cost(cfg, out, test_rows):
         ax.set_yscale("log")
         ax.set_ylabel("wall time per image (ms, log)")
         ax.set_title(f"(b) Runtime, {cfg['image_size']}×{cfg['image_size']}\n(median of repeats, after warm-up)")
+        _plain_log_ticks(ax, "y")
     if size_rows:
         ax = axes[2]
         px = np.array([r["pixels"] for r in size_rows])
@@ -310,6 +326,7 @@ def fig_cost(cfg, out, test_rows):
         ax.set_ylabel("ms per iteration")
         ax.set_title("(c) Cost per iteration\nvs problem size")
         ax.legend(loc="upper left")
+        _plain_log_ticks(ax)
     fig.tight_layout(w_pad=1.2)
     _save(fig, out, "fig4_cost")
 
@@ -327,7 +344,7 @@ def fig_dev(cfg, out):
     s = np.array([r["sigma"] for r in scal])
     lam = np.array([r["lam_opt"] for r in scal])
     ax1.loglog(s, lam, linestyle="", marker="o", markersize=4, color=STYLE["modified"]["color"],
-               alpha=0.6, label="PSNR-optimal λ* (one dev image)")
+               alpha=0.6, label="PSNR-optimal λ* (one dev image at one σ)")
     g = np.geomspace(s.min() * 0.9, s.max() * 1.1, 20)
     ax1.loglog(g, fit["prefactor"] * g ** fit["slope"], color=INK, linewidth=1.2,
                label=f"fit: λ* = {fit['prefactor']:.2f}·σ^{fit['slope']:.2f}")
@@ -339,6 +356,7 @@ def fig_dev(cfg, out):
     ax1.set_ylabel("optimal λ*")
     ax1.set_title(f"(a) Development study ({fit['n']} image/σ pairs)")
     ax1.legend(loc="upper left", fontsize=6.5)
+    _plain_log_ticks(ax1)
     if conv:
         for lam_v, col, ls in zip(sorted({r["lam"] for r in conv}), ["#257de0", "#f47230", "#00b894"],
                                   ["-", (0, (4, 1.5)), (0, (1, 1))]):
@@ -369,3 +387,159 @@ def make_all(cfg: dict, out: Path) -> None:
         fig_overall(cfg, out, tuning, test_rows, summary, fit)
         fig_stress(cfg, out, tuning, test_rows, summary)
         fig_cost(cfg, out, test_rows)
+        write_tables(cfg, out, tuning, test_rows, summary, fit)
+
+
+# ------------------------------------------------------------------ LaTeX tables and macros
+
+
+def _setting_keys(cfg):
+    """Map setting names to letter-only suffixes usable in LaTeX macro names."""
+    keys = {}
+    for i, sg in enumerate(cfg["noise_levels"]):
+        keys[f"sigma={sg:.2f}"] = "Main" + "ABCDEFG"[i]
+    for j, sg in enumerate(cfg["stress"]["texture"]["sigmas"]):
+        keys[f"texture sigma={sg:.2f}"] = "Tex" + "ABCDEFG"[j]
+    keys[f"out-of-range sigma={cfg['stress']['extrapolation']['sigma']:.2f}"] = "Out"
+    return keys
+
+
+def _label(setting):
+    if setting.startswith("texture"):
+        return "texture, $\\sigma=" + setting.split("=")[1] + "$"
+    if setting.startswith("out-of-range"):
+        return "out of range, $\\sigma=" + setting.split("=")[1] + "$"
+    return "$\\sigma=" + setting.split("=")[1] + "$"
+
+
+def write_tables(cfg, out, tuning, test_rows, summary, fit):
+    """Write tables/results_table.tex and tables/macros.tex from the saved results.
+
+    The report \\input{}s these files, so no result number is typed into the report by hand.
+    """
+    tdir = out / "tables"
+    tdir.mkdir(parents=True, exist_ok=True)
+    keys = _setting_keys(cfg)
+    macros = {}
+
+    def m(name, value):
+        macros[name] = value
+
+    def sgn(x, nd=2):
+        return f"{x:+.{nd}f}"
+
+    m("lamFixed", f"{tuning['lambda_fixed']:.3f}")
+    m("kappaVal", f"{tuning['kappa']:.3f}")
+    m("sigmaBar", f"{tuning['sigma_bar']:.3f}")
+    m("lamAbl", f"{tuning['kappa'] * tuning['sigma_bar']:.3f}")
+    m("nVal", str(tuning["validation_images"]))
+    m("gridSize", str(tuning["grid_size"]["lambda"]))
+    for i, (lev, lam) in enumerate(tuning["lambda_per_level_reference"].items()):
+        m("lamLevel" + "ABCDEFG"[i], f"{lam:.3f}")
+    if fit:
+        m("fitSlope", f"{fit['slope']:.2f}")
+        m("fitPref", f"{fit['prefactor']:.2f}")
+        m("ratioMin", f"{fit['ratio_min']:.2f}")
+        m("ratioMax", f"{fit['ratio_max']:.2f}")
+        m("nFit", str(fit["n"]))
+
+    lines, md = [], []
+    for setting, k in keys.items():
+        rows_s = [r for r in test_rows if r["setting"] == setting]
+        if not rows_s:
+            continue
+        n = len({r["seed"] for r in rows_s})
+        m("n" + k, str(n))
+        med = lambda v, f: float(np.median([r[f] for r in rows_s if r["variant"] == v]))  # noqa: E731
+        mean = lambda v, f: float(np.mean([r[f] for r in rows_s if r["variant"] == v]))  # noqa: E731
+        m("psnrNoisy" + k, f"{mean('baseline', 'psnr_noisy'):.2f}")
+        m("psnrBase" + k, f"{mean('baseline', 'psnr'):.2f}")
+        m("psnrMod" + k, f"{mean('modified', 'psnr'):.2f}")
+        m("itBase" + k, f"{med('baseline', 'iterations'):.0f}")
+        m("itMod" + k, f"{med('modified', 'iterations'):.0f}")
+        m("sigRatio" + k, f"{np.median([r['sigma_hat'] / r['sigma'] for r in rows_s if r['variant'] == 'modified']):.2f}")
+        m("lamModMed" + k, f"{med('modified', 'lam'):.3f}")
+        if setting.startswith("texture"):
+            m("texBase" + k, f"{100 * mean('baseline', 'texture_retention'):.0f}")
+            m("texMod" + k, f"{100 * mean('modified', 'texture_retention'):.0f}")
+            m("texOra" + k, f"{100 * mean('ref_oracle_sigma', 'texture_retention'):.0f}")
+        cells = {}
+        for comp, tag in [("modified - baseline", "ModBase"), ("ablation - baseline", "AblBase"),
+                          ("modified - ablation", "ModAbl"), ("ref_oracle_sigma - modified", "OraMod"),
+                          ("ref_per_level - modified", "LvlMod")]:
+            s = _summary(summary, setting, comp)
+            if s is None:
+                cells[tag] = "--"
+                continue
+            m("d" + tag + k, sgn(s["mean_diff"]))
+            m("ci" + tag + k, f"[{sgn(s['ci_low'])}, {sgn(s['ci_high'])}]")
+            m("wins" + tag + k, f"{s['wins']}/{s['n']}")
+            m("p" + tag + k, f"{s['p_wilcoxon']:.1g}")
+            cells[tag] = f"{sgn(s['mean_diff'])} [{sgn(s['ci_low'])}, {sgn(s['ci_high'])}]"
+            for metric, mt in [("edge_mse", "Edge"), ("flat_mse", "Flat")]:
+                se = _summary(summary, setting, comp, metric)
+                if se is not None:
+                    m("d" + mt + tag + k, f"{se['mean_diff'] * 1e3:+.2f}")
+                    m("rel" + mt + tag + k, f"{100 * se['mean_diff'] / se['mean_old']:+.0f}")
+        wins = macros.get("winsModBase" + k, "--")
+        md.append(f"| {setting} | {macros['psnrNoisy' + k]} | {macros['psnrBase' + k]} | "
+                  f"{macros['psnrMod' + k]} | {cells['ModBase']} | {wins} | {cells['AblBase']} | "
+                  f"{cells['OraMod']} | {cells['LvlMod']} | {macros['itBase' + k]} / {macros['itMod' + k]} |")
+        lines.append(f"{_label(setting)} & {macros['psnrNoisy' + k]} & {macros['psnrBase' + k]} & "
+                     f"{macros['psnrMod' + k]} & {cells['ModBase']} & {wins} & {cells['AblBase']} & "
+                     f"{cells['OraMod']} & {cells['LvlMod']} \\\\")
+        if k == "Main" + "ABCDEFG"[len(cfg["noise_levels"]) - 1]:
+            lines.append("\\midrule")
+
+    table = [
+        "% Generated by src/figures.py from summary.csv and test_cases.csv -- do not edit by hand.",
+        "\\begin{tabular}{@{}lccc@{\\hspace{6pt}}cc@{\\hspace{6pt}}ccc@{}}",
+        "\\toprule",
+        " & \\multicolumn{3}{c}{mean PSNR (dB)} & \\multicolumn{2}{c}{modified $-$ baseline} & "
+        "ablation $-$ & true-$\\sigma$ ref. & per-level ref. \\\\",
+        "\\cmidrule(lr){2-4}\\cmidrule(lr){5-6}",
+        "setting & noisy & base. & mod. & $\\Delta$PSNR [95\\% CI] & wins & baseline & $-$ modified & $-$ modified \\\\",
+        "\\midrule",
+        *lines,
+        "\\bottomrule",
+        "\\end{tabular}",
+    ]
+    (tdir / "results_table.tex").write_text("\n".join(table) + "\n")
+    md_head = [
+        "<!-- Generated by src/figures.py from summary.csv and test_cases.csv; do not edit by hand. -->",
+        "",
+        f"Tuned on validation: baseline lambda = {macros['lamFixed']}, modified kappa = {macros['kappaVal']}, "
+        f"ablation lambda = kappa * sigma_bar = {macros['lamAbl']}.",
+        "Differences are paired per test image: mean [95% t-CI]. PSNR in dB, higher is better.",
+        "",
+        "| setting | noisy PSNR | baseline | modified | modified - baseline | wins | ablation - baseline "
+        "| true-sigma ref - modified | per-level ref - modified | median iterations (base / mod) |",
+        "|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    (tdir / "results_table.md").write_text("\n".join(md_head + md) + "\n")
+
+    timing = _rows(out, "timing.csv")
+    if timing:
+        for i, sg in enumerate(cfg["noise_levels"]):
+            for v, tag in [("baseline", "Base"), ("modified", "Mod")]:
+                t = [r["median_s"] for r in timing if r["variant"] == v and r["sigma"] == sg]
+                m("time" + tag + "Main" + "ABCDEFG"[i], f"{1e3 * np.median(t):.0f}")
+    sz = _rows(out, "timing_size.csv")
+    if sz:
+        m("nsPerPixelIter", f"{sz[-1]['per_iteration_per_pixel_ns']:.0f}")
+        m("sizeLargest", str(int(sz[-1]["size"])))
+        m("msPerIterLargest", f"{1e3 * sz[-1]['per_iteration_s']:.2f}")
+    p = out / "timing_sigma_estimate.json"
+    if p.exists():
+        m("sigmaCostUs", f"{1e6 * json.loads(p.read_text())['seconds_per_call']:.0f}")
+    env = out / "environment.json"
+    if env.exists():
+        e = json.loads(env.read_text())
+        m("envCpu", e["cpu"].replace("(R)", "").replace("(TM)", "").replace("@", "at"))
+        m("envPython", e["python"])
+        m("envNumpy", e["numpy"])
+        m("envCommit", e["git_commit"][:10])
+
+    text = ["% Generated by src/figures.py from the saved results -- do not edit by hand."]
+    text += [f"\\newcommand{{\\{k}}}{{{v}}}" for k, v in macros.items()]
+    (tdir / "macros.tex").write_text("\n".join(text) + "\n")

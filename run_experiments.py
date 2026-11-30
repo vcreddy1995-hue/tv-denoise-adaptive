@@ -17,7 +17,7 @@ from pathlib import Path
 
 from src import experiments as ex
 
-ALL_STAGES = ["scaling", "validation", "test", "stress", "timing", "figures"]
+ALL_STAGES = ["scaling", "validation", "test", "stress", "capcheck", "timing", "figures"]
 
 
 def main() -> None:
@@ -41,8 +41,18 @@ def main() -> None:
     t_start = time.perf_counter()
     print(f"[config] {args.config} -> {out}/  (workers={workers}, stages={stages})")
     if any(s != "figures" for s in stages):
-        (out / "environment.json").write_text(json.dumps(
-            {**ex.environment_info(args.config), "config_contents": cfg}, indent=2))
+        # one entry per stage, so a partial re-run never hides which code produced which file
+        env_path = out / "environment.json"
+        env = json.loads(env_path.read_text()) if env_path.exists() else {}
+        info = ex.environment_info(args.config)
+        env.setdefault("stages", {})
+        for s in stages:
+            if s != "figures":
+                env["stages"][s] = {"date_utc": info["date_utc"], "git_commit": info["git_commit"],
+                                    "git_dirty": info["git_dirty"]}
+        env.update({k: v for k, v in info.items() if k not in ("date_utc", "git_commit", "git_dirty")})
+        env["config_contents"] = cfg
+        env_path.write_text(json.dumps(env, indent=2))
 
     def timed(label, fn, *a, **k):
         t0 = time.perf_counter()
@@ -69,6 +79,11 @@ def main() -> None:
             if row["comparison"] == "modified - baseline" and row["metric"] == "psnr":
                 print(f"          {row['setting']:<28} dPSNR = {row['mean_diff']:+.3f} dB "
                       f"[{row['ci_low']:+.3f}, {row['ci_high']:+.3f}]  wins {row['wins']}/{row['n']}")
+    if "capcheck" in stages:
+        tuning = json.loads((out / "tuning.json").read_text())
+        cap = timed("capcheck", ex.stage_capcheck, cfg, out, workers, tuning)
+        print(f"          capped test runs: {cap['capped_runs_in_test']}; rechecked {cap['rechecked']}; "
+              f"max |PSNR change| with a longer cap = {cap.get('max_abs_psnr_change_db', 0):.4f} dB")
     if "timing" in stages:
         tuning = json.loads((out / "tuning.json").read_text())
         timed("timing", ex.stage_timing, cfg, out, tuning)
