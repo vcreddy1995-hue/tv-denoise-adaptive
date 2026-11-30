@@ -1,0 +1,257 @@
+\documentclass[10pt,a4paper]{article}
+% Build: cd report && latexmk -pdf report.tex   (or: pdflatex report.tex twice)
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=1.8cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[font=small,labelfont=bf,skip=3pt]{caption}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\setlist{nosep,leftmargin=1.2em}
+\titlespacing*{\section}{0pt}{6pt}{2pt}
+\titleformat*{\section}{\large\bfseries}
+\setlength{\parskip}{2pt}
+\setlength{\textfloatsep}{6pt}
+\setlength{\floatsep}{6pt}
+
+% ---- every result number comes from these generated files (src/figures.py) ----
+\input{../results/final/tables/macros.tex}
+\newcommand{\figdir}{../results/final/figures}
+% ---- fill in before submission ----
+\newcommand{\repourl}{\texttt{<YOUR-REPOSITORY-URL>}}
+
+\newcommand{\shat}{\hat\sigma}
+\newcommand{\TV}{\mathrm{TV}}
+
+\title{\vspace{-1.2cm}\Large Total-variation denoising with a noise-adaptive regularization weight\\[2pt]
+\normalsize Reproducing Chambolle (2004) and testing $\lambda=\kappa\shat$}
+\author{\small Ashwin Sathyanarayanan Astapatri (26334122)\quad$\cdot$\quad EEP55C36 Computational Methods and Algorithms, Track I}
+\date{\small November 2026}
+
+\begin{document}
+\maketitle
+\vspace{-0.8cm}
+
+\section{Problem and paper}
+Images are measured with noise. Denoising should remove the random fluctuation without
+blurring real boundaries. The ROF model \cite{rof} does this by minimizing a data misfit plus
+$\lambda$ times the total variation (TV), which penalizes accumulated brightness changes but,
+unlike a squared-gradient penalty, does not punish one large edge more than many small steps.
+Chambolle \cite{chambolle} gave a short dual fixed-point algorithm for it. \textbf{Scope:} I
+reproduce that algorithm (his Sec.~3, Thm.~3.1) for grayscale denoising on synthetic images. His
+other applications, and his constrained-$\lambda$ algorithm (Sec.~4), are not reproduced; the
+latter is related work for my change. \textbf{Assumptions:} additive i.i.d.\ Gaussian noise of
+one unknown standard deviation $\sigma$ per image, and roughly piecewise-constant images. Fine
+texture violates the second assumption (stress case, Sec.~5).
+
+\section{Mathematics and implementation}
+\textbf{Notation.} $f,u\in\mathbb R^{H\times W}$ are the noisy and estimated images
+(intensities $\approx[0,1]$, unitless). $(D_1u)_{ij}=u_{i+1,j}-u_{ij}$ and
+$(D_2u)_{ij}=u_{i,j+1}-u_{ij}$, set to $0$ on the last row/column (Neumann boundary). $\nabla
+u=(D_1u,D_2u)$, and $\operatorname{div}$ is defined by $\langle\nabla u,p\rangle=-\langle
+u,\operatorname{div}p\rangle$, which fixes its signs and boundary. The objective is
+\begin{equation}
+\min_u F(u)=\tfrac12\|u-f\|_F^2+\lambda\TV(u),\qquad
+\TV(u)=\textstyle\sum_{ij}\sqrt{(D_1u)_{ij}^2+(D_2u)_{ij}^2},
+\end{equation}
+which is strictly convex, so the minimizer $u^\star$ is unique. Writing
+$\TV(u)=\max_{|p_{ij}|\le1}-\langle u,\operatorname{div}p\rangle$ gives $u^\star=f-\lambda
+\operatorname{div}p^\star$ for a dual field $p=(p_1,p_2)$ (two numbers per pixel).
+\textbf{Algorithm} (\texttt{src/baseline.py}, \texttt{chambolle\_tv}). Start from $p^0=0$ and repeat
+\begin{equation}
+g^k=\nabla(\operatorname{div}p^k-f/\lambda),\qquad
+p^{k+1}_{ij}=\frac{p^k_{ij}+\tau g^k_{ij}}{1+\tau\,|g^k_{ij}|},\qquad \tau=1/8 ,
+\end{equation}
+then return $u=f-\lambda\operatorname{div}p$. The denominator keeps $|p_{ij}|\le1$. Each
+iteration touches a fixed number of values per pixel, so work and memory are $O(HW)$; measured
+cost is \nsPerPixelIter\,ns per pixel per iteration at $\sizeLargest^2$ (Fig.~\ref{fig:cost}c).
+\textbf{Stopping rule.} The dual objective $D(p)=\tfrac12\|f\|^2-\tfrac12\|f-\lambda
+\operatorname{div}p\|^2$ never exceeds $F(u)$, and because $F$ is 1-strongly convex,
+$\tfrac12\|u-u^\star\|^2\le G:=F(u)-D(p)$. I therefore stop when the \emph{relative gap}
+$G/F(u)\le10^{-4}$ (checked every 20 iterations, cap $10^4$). The gap certifies closeness to
+$u^\star$, which a small change between iterates does not (Fig.~\ref{fig:dev}b). Runs that
+reach the cap are re-checked in Sec.~\ref{sec:results}.
+\textbf{Verification} (\texttt{python -m pytest}, 42 checks): the adjoint identity on random
+arrays ($10^{-12}$); a hand-computable two-pixel case, where $f=[0,1]$ must give $u=[\lambda,1-\lambda]$
+for $\lambda<\frac12$ and $[\frac12,\frac12]$ otherwise; a constant image is unchanged; the mean
+is preserved; $|p|\le1$; the gap is non-negative and decreasing; weak duality holds at random
+feasible points; random perturbations do not lower $F$; very large $\lambda$ returns the mean
+image; inputs are not mutated. An optional check agrees with scikit-image's independent
+implementation \cite{skimage} to $<10^{-4}$. These checks show the code minimizes $F$. Whether
+$u^\star$ is a \emph{good image} is a modelling question, answered by the experiments.
+
+\section{The change: a noise-adaptive regularization weight}
+\textbf{Baseline:} one $\lambda$, tuned on validation images, for every image.
+\textbf{Modified} (\texttt{src/modified.py}): per image, $\lambda=\kappa\,\shat(f)$, where
+$\shat=\operatorname{median}|d-\operatorname{median}d|/0.67449$ with
+$d=(f_{i,2k+1}-f_{i,2k})/\sqrt2$, the course guide's MAD estimate \cite{donoho}. Only the line that sets
+$\lambda$ changes; the solver, $\tau$, stopping rule and cap are shared, and a test asserts
+this. \textbf{Why linear in $\sigma$:} the MAP view sets $\lambda=\alpha\sigma^2$ for a
+\emph{fixed} prior strength $\alpha$, but the TV prior is not the true image distribution. On
+development images (seeds 0--9) the PSNR-optimal $\lambda^\star$ fits
+$\fitPref\,\sigma^{\fitSlope}$, with $\lambda^\star/\sigma\in[\ratioMin,\ratioMax]$
+(Fig.~\ref{fig:dev}a): slope~1, not~2. Meyer's G-norm argument \cite{meyer} explains this. TV
+flattens an oscillation when $\lambda$ exceeds its dual norm, and that norm scales linearly
+with amplitude. The rule also makes the method intensity-scale equivariant, $T(cf)=cT(f)$
+(tested), which a fixed $\lambda$ is not. \textbf{Related ideas} (not implemented): Morozov's
+discrepancy principle, which Chambolle's Sec.~4 uses to choose $\lambda$ so that
+$\|u-f\|^2=HW\sigma^2$, and SURE-based selection \cite{stein}.
+\textbf{Hypothesis.} One fixed $\lambda$ is a compromise across noise levels, while
+$\kappa\shat$ tracks each image's optimum. \emph{Should help} when noise levels differ and are
+unknown, and outside the validated range. \emph{Might hurt} on textured images (texture
+inflates $\shat$, so $\lambda$ is too large) and gains nothing when every image has the same
+known $\sigma$. \textbf{Extra cost:} one $O(HW)$ median (\sigmaCostUs\,$\mu$s at $96^2$),
+plus iterations, which grow with $\lambda$.
+
+\section{Experiments}
+\textbf{Data (synthetic).} I use the guide's generator: $96\times96$ images of four rectangles
+and two disks (intensities 0.15--0.9) plus unclipped Gaussian noise. Stress images add a
+2-pixel checkerboard ($\pm0.1$) on a square covering 36\% of the image. \textbf{Splits} (disjoint seeds):
+development 0--9 (design only), validation 100--119 at three noise levels
+(\nVal\ images, all tuning), test 1000--1029 and stress 2000--2029 (30 paired images per
+setting, never used for any choice). For one seed the clean image is identical across methods
+and $\sigma$. \textbf{Tuning with equal budgets:} \gridSize\ log-spaced values each, $\lambda\in[0.025,0.4]$
+and $\kappa\in[0.25,4]$ (same 16$\times$ span and resolution), scored by mean validation PSNR
+pooled over $\sigma\in\{0.05,0.10,0.20\}$. Result: $\lambda=\lamFixed$ and $\kappa=\kappaVal$, both
+interior grid points.
+\textbf{Variants:} baseline; modified; an \emph{ablation} $\lambda=\kappa\bar\sigma=\lamAbl$
+($\shat$ frozen to its validation mean $\bar\sigma=\sigmaBar$, so only the adaptivity is
+switched off). Two \emph{references}, which are not estimators: $\kappa\times$true~$\sigma$, and
+$\lambda$ tuned per level using the true level label ($\lamLevelA$, $\lamLevelB$, $\lamLevelC$).
+\textbf{Metrics.} Primary, declared in advance: PSNR $=10\log_{10}(1/\mathrm{MSE})$ (dB, higher
+is better). Secondary: MSE within 1\,px of a clean edge (edge band) and elsewhere (flat);
+texture retention $r=\sum_{\mathrm{mask}}(\hat u-b)t/\sum t^2$ for base image $b$ and
+texture $t$ ($r=1$ kept, $0$ erased); iterations; runtime (serial, one warm-up plus 5
+repeats, median, on \envCpu, Python \envPython, NumPy \envNumpy; the modified time includes
+$\shat$). \textbf{Statistics:} the image is the unit, since pixels share one noise draw. For each
+setting I report the paired mean difference with a 95\% $t$-interval (29 d.f.) and the number of wins.
+
+\section{Results and interpretation}\label{sec:results}
+\begin{table}[t]
+\centering\footnotesize
+\caption{Test results, 30 paired images per row. $\Delta$ = mean paired PSNR difference (dB), with a
+95\% CI for the primary comparison (all CIs are in \texttt{summary.csv}). Rows below the rule are
+stress cases. abl.\ = ablation; true-$\sigma$ and per-level are references, not estimators.}
+\label{tab:main}
+\resizebox{\linewidth}{!}{\input{../results/final/tables/results_table.tex}}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{\figdir/fig1_overall.pdf}
+\caption{(a) Per-image PSNR differences against the baseline, with mean and 95\% CI.
+(b) The $\lambda$ each rule uses against the true $\sigma$, with the development-study optimum.}
+\label{fig:overall}
+\end{figure}
+
+\textbf{Main comparison} (Table~\ref{tab:main}, Fig.~\ref{fig:overall}). With mixed noise levels, the single $\lambda=\lamFixed$ that
+maximizes pooled validation PSNR is a compromise. It is above the per-level optima at
+$\sigma=0.05$ and $0.10$ ($\lamLevelA$, $\lamLevelB$) and below it at $\sigma=0.20$ ($\lamLevelC$).
+The adaptive rule follows the development-study optimum instead (Fig.~\ref{fig:overall}b). It
+improves PSNR on \emph{every} test image at every level: $\dModBaseMainA$\,dB
+$\ciModBaseMainA$ at $\sigma=0.05$, $\dModBaseMainB$ at $0.10$ and $\dModBaseMainC$ at $0.20$
+(\winsModBaseMainA, \winsModBaseMainB, \winsModBaseMainC\ wins). Outside the validated range
+($\sigma=0.30$) the fixed $\lambda$ under-smooths badly, and the gain is $\dModBaseOut$\,dB. The
+hypothesis that one $\lambda$ cannot serve several noise levels, and that $\kappa\shat$ can, is
+supported.
+
+\textbf{Ablation and references.} Switching off \emph{only} the adaptivity ($\lambda=\kappa\bar\sigma=\lamAbl$)
+removes the benefit wherever $\sigma$ departs from its validation average. Modified minus ablation
+is $\dModAblMainA$ and $\dModAblMainC$\,dB at $\sigma=0.05$ and $0.20$, but
+$\dModAblMainB$\,$\ciModAblMainB$ at $0.10$, where $\shat\approx\bar\sigma$. So the gain comes from
+adaptivity, not from $\kappa$ or the tuning procedure. Against references that are \emph{told} the
+noise level, the modified method gives up very little. True-$\sigma$ minus modified is
+$\dOraModMainA$, $\dOraModMainB$ and $\dOraModMainC$\,dB (median $\shat/\sigma$ is
+$\sigRatioMainA$--$\sigRatioMainC$). A fixed $\lambda$ re-tuned for one \emph{known} level ties at
+$\sigma\le0.10$ but is $\dLvlModMainC$\,dB better at $0.20$ (\winsLvlModMainC). This is a
+small, real cost: one pooled $\kappa$ is slightly low at high noise, consistent with a fitted slope
+just above~1. So when the noise level is fixed and known, the change brings nothing and can cost
+about 0.1\,dB.
+
+\textbf{Edges.} Edge-band MSE falls with the change by $\relEdgeModBaseMainA$\,\%,
+$\relEdgeModBaseMainB$\,\% and $\relEdgeModBaseMainC$\,\% relative to the baseline. The profiles in
+Fig.~\ref{fig:example} show both failure modes of a fixed $\lambda$: lowered small plateaus at
+$\sigma=0.05$ (over-smoothing) and noisy, staircased edges at $0.20$ (under-smoothing).
+
+\textbf{Stress cases} (Fig.~\ref{fig:stress}). Texture is a failure case for TV itself. At $\sigma=0.05$
+both methods score below the noisy input ($\psnrNoisyTexA$\,dB noisy; $\psnrBaseTexA$ baseline;
+$\psnrModTexA$ modified), keeping only $\texBaseTexA$\,\% and $\texModTexA$\,\% of the
+checkerboard. As predicted, texture also inflates the noise estimate: median $\shat/\sigma$ is
+$\sigRatioTexA$ at $\sigma=0.05$ and $\sigRatioTexB$ at $0.10$, against about $1.02$ on plain
+images. The modified method still beats \emph{this} baseline ($\dModBaseTexA$ and $\dModBaseTexB$\,dB),
+because the fixed $\lambda$ is larger still. However, the predicted harm is visible against
+references that know $\sigma$. The same rule with the true $\sigma$ scores $\dOraModTexA$ and
+$\dOraModTexB$\,dB higher and keeps $\texOraTexA$\,\% of the texture, against $\texModTexA$\,\%.
+A fixed $\lambda$ tuned for the known level also wins ($\dLvlModTexA$ and $\dLvlModTexB$\,dB;
+\winsLvlModTexB\ images at $\sigma=0.10$). Out of range ($\sigma=0.30$) the estimate stays
+unbiased (median $\shat/\sigma=\sigRatioOut$) and the rule extrapolates: it is within
+$\dOraModOut$\,dB of the true-$\sigma$ reference.
+
+\textbf{Computational cost} (Fig.~\ref{fig:cost}). Estimating $\shat$ costs \sigmaCostUs\,$\mu$s, negligible next to
+a solve. The real effect is on iterations, which grow with $\lambda$ relative to the noise
+(Fig.~\ref{fig:dev}b). Because the modified rule keeps $\lambda\approx\sigma$, its median
+iteration count is similar at every level (\itModMainA, \itModMainB, \itModMainC). The baseline
+needs \itBaseMainC\ at $\sigma=0.20$ but reaches the $10^4$ cap at $\sigma\le0.10$, where its
+$\lambda$ is too large. Median wall time per image is \timeBaseMainA\ vs \timeModMainA\,ms at
+$\sigma=0.05$, but \timeBaseMainC\ vs \timeModMainC\,ms at $0.20$, so the change is
+\emph{slower} wherever it raises $\lambda$. \textbf{Iteration-cap check:} \capRuns\ test runs
+stopped at the cap, with relative gaps up to $\capMaxRelGap$. Re-solving \capRechecked\ of them with a
+6$\times$ larger cap changed PSNR by at most \capMaxChange\,dB, so the cap affects no conclusion.
+
+\textbf{Limitations.} The images are synthetic and piecewise constant, which favours TV. The
+noise is exactly Gaussian, with one $\sigma$ per image (spatially varying noise would need a
+local $\shat$). The MAD estimate uses horizontal pairs only and is biased by edges and texture.
+PSNR is the only quality criterion. $\kappa$ is tuned and tested on the same image family.
+Timings come from one machine. Chambolle's iteration is slow for large $\lambda$; faster
+primal--dual solvers \cite{cp} are out of scope.
+
+\section{Reproduction and contribution statement}
+{\sloppy Repository: \repourl, tag \texttt{v1.0-submission} (full commit hash given in the submission
+form; the results were generated at commit \texttt{\envCommit}). From a clean clone:
+\texttt{pip install -r requirements.txt}; checks \texttt{python -m pytest -q}; smoke run
+\texttt{python run\_experiments.py -{}-config configs/smoke.json} ($\approx$40\,s); full results
+\texttt{python run\_experiments.py -{}-config configs/final.json} ($\approx$20--25\,min, 2 workers); one
+example \texttt{python demo.py}. Every figure, table and result number in this report is
+generated from the saved CSV files. \textbf{Assistance:} \textit{[edit to be accurate]} The
+implementation, tests, experiments and a draft of this report were produced with an AI assistant
+(Claude, Anthropic) under my direction; commits from that work carry a
+\texttt{Co-Authored-By} trailer. \textit{[State your own contribution here.]} No other external
+code was used.\par}
+
+\begin{thebibliography}{9}\small\setlength{\itemsep}{0pt}
+\bibitem{chambolle} A.~Chambolle, An algorithm for total variation minimization and applications, \emph{J.\ Math.\ Imaging Vis.} 20:89--97, 2004. doi:10.1023/B:JMIV.0000011325.36760.1e
+\bibitem{rof} L.~Rudin, S.~Osher, E.~Fatemi, Nonlinear total variation based noise removal algorithms, \emph{Physica D} 60:259--268, 1992.
+\bibitem{meyer} Y.~Meyer, \emph{Oscillating Patterns in Image Processing and Nonlinear Evolution Equations}, AMS University Lecture Series 22, 2001.
+\bibitem{donoho} D.~Donoho, I.~Johnstone, Ideal spatial adaptation by wavelet shrinkage, \emph{Biometrika} 81:425--455, 1994.
+\bibitem{stein} C.~Stein, Estimation of the mean of a multivariate normal distribution, \emph{Ann.\ Statist.} 9:1135--1151, 1981.
+\bibitem{cp} A.~Chambolle, T.~Pock, A first-order primal-dual algorithm for convex problems with applications to imaging, \emph{J.\ Math.\ Imaging Vis.} 40:120--145, 2011.
+\bibitem{skimage} S.~van der Walt et al., scikit-image: image processing in Python, \emph{PeerJ} 2:e453, 2014.
+\end{thebibliography}
+
+\clearpage
+\appendix
+\section{Additional figures}
+\begin{center}
+\includegraphics[width=0.97\linewidth]{\figdir/fig2_example.pdf}
+\captionof{figure}{Representative test image (median $\Delta$PSNR at $\sigma=0.20$), at the lowest and highest noise levels.}
+\label{fig:example}
+\vspace{6pt}
+\includegraphics[width=0.97\linewidth]{\figdir/fig3_stress.pdf}
+\captionof{figure}{Stress cases. (a) Crop of a textured test image. (b) Texture inflates $\shat$. (c) PSNR differences in the stress settings.}
+\label{fig:stress}
+\end{center}
+\begin{center}
+\includegraphics[width=0.97\linewidth]{\figdir/fig4_cost.pdf}
+\captionof{figure}{Cost. (a) Iterations to reach the stopping tolerance. (b) Wall time per image. (c) Time per iteration against image size.}
+\label{fig:cost}
+\vspace{6pt}
+\includegraphics[width=0.97\linewidth]{\figdir/fig5_dev_scaling_convergence.pdf}
+\captionof{figure}{(a) Development study: the PSNR-optimal $\lambda$ scales linearly with $\sigma$. (b) Relative duality gap against iteration.}
+\label{fig:dev}
+\end{center}
+\end{document}

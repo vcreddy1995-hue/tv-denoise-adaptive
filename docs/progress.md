@@ -78,3 +78,43 @@ bias, which is a real stress for the estimator. Chosen as the stress case.
   using the true noise-level label).
 - Tuning budget: 15 log-spaced values for both lambda and kappa, each spanning a 16x range
   (same resolution), scored by mean validation PSNR pooled over the three noise levels.
+
+## 4. Experiment pipeline and smoke run
+
+- `run_experiments.py` + `src/experiments.py`: stages scaling, validation, test, stress,
+  capcheck and timing, all driven by a JSON config. Figures and tables come from the saved CSVs
+  (`src/figures.py`).
+- Smoke run (64x64, tiny splits): about 40 s; it showed the expected pattern.
+- **Change to the stress design after the smoke run:** texture at sigma = 0.05 cannot show the
+  estimator's failure, because a fixed lambda over-smooths there anyway. I added texture at
+  sigma = 0.10 as well. This was decided before any final (96x96) test result existed.
+  *Caveat, recorded for transparency:* that first smoke config drew its "test" images from the
+  first 4 test/stress seeds. At 64x64 the generator gives different shapes than at 96x96, so
+  these were not the final test images. Still, to keep the test split untouched, the smoke
+  config now uses development seeds only.
+
+## 5. Final run (configs/final.json)
+
+- Run time 19 min on 2 workers (scaling 164 s, validation 589 s, test+stress 259 s, timing 136 s).
+- Tuning: baseline lambda = 0.149, kappa = 1.00 (both interior grid points); per-level reference
+  lambdas 0.055 / 0.100 / 0.221.
+- **Surprise 1.** The pooled fixed lambda (0.149) is too large even at sigma = 0.10, so the
+  modified method also wins there (+0.62 dB). I had expected roughly a tie at 0.10.
+- **Surprise 2.** The texture failure does not appear against the *baseline*, because the
+  baseline's lambda is larger still. It appears against the references that know sigma
+  (-1.09 / -0.14 dB) and in texture retention (11% vs 24%). Reported that way, without
+  changing the protocol after seeing test results.
+- **Iteration cap.** 130 test runs hit the 10^4 cap (baseline and ablation at low noise, where
+  lambda is large relative to sigma). I added the `capcheck` stage: re-solving 25 of them with a
+  60,000 cap changed PSNR by at most 0.011 dB, so no conclusion depends on the cap.
+- Cost finding: the iteration count depends on lambda/sigma. The adaptive rule keeps it roughly
+  constant (about 3,700-4,600), so it is cheaper at low noise and about 2.6x slower at sigma = 0.20.
+
+## 6. Reporting
+
+- Report tables and every number in the report text are generated (`results/final/tables/`),
+  so the report cannot drift from the CSVs.
+- Figure files are numbered as in the report.
+
+**Next (owner):** fill in the repository URL and the contribution statement, push, tag
+`v1.0-submission`, and record the hash.

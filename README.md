@@ -14,14 +14,32 @@ cases.
 > *Journal of Mathematical Imaging and Vision* 20, 89–97 (2004). doi:10.1023/B:JMIV.0000011325.36760.1e
 > (The paper PDF is not included in this repository.)
 
-**Main finding** (numbers: [results table](results/final/tables/results_table.md)).
-- Different noise levels: one fixed λ over-smooths at σ = 0.05 and under-smooths at
-  σ = 0.20. The adaptive rule fixes both, at no cost at σ = 0.10, where the fixed λ is already right.
-- It matches a reference that is *told* the true noise level, without being told.
-- Failure case: on images with fine texture, the noise estimate is inflated. The adaptive λ
-  is then too large and the method loses to the fixed λ at σ = 0.10.
-- Cost: in run time, the change costs one O(HW) median (tens of microseconds). In iterations,
-  it costs more at high noise, because Chambolle's iteration slows down as λ grows.
+**Main findings** (30 paired test images per setting; full table:
+[`results/final/tables/results_table.md`](results/final/tables/results_table.md)):
+
+| setting | baseline PSNR | modified PSNR | modified − baseline [95% CI] | wins |
+|---|---|---|---|---|
+| σ = 0.05 | 34.99 | 39.66 | +4.66 dB [+4.49, +4.84] | 30/30 |
+| σ = 0.10 | 33.67 | 34.30 | +0.62 dB [+0.54, +0.70] | 30/30 |
+| σ = 0.20 | 27.33 | 29.27 | +1.93 dB [+1.80, +2.06] | 30/30 |
+| σ = 0.30 (outside validated range) | 19.61 | 26.55 | +6.94 dB [+6.68, +7.21] | 30/30 |
+
+- **Why it helps.** Validation picks one compromise λ = 0.149 for all noise levels. That is
+  too large at σ = 0.05 and 0.10 (per-level optima 0.055 and 0.100), and too small at σ = 0.20
+  (0.221). The rule λ = κ·σ̂ (κ = 1.0) tracks each image's optimum. The ablation, which freezes
+  σ̂ to a constant, loses the gain, so the benefit comes from adaptivity itself.
+- **Close to "being told σ".** The rule is within 0.02 dB of the same rule using the *true* σ.
+  A fixed λ re-tuned for one *known* noise level ties at σ ≤ 0.10, but is 0.10 dB better at
+  σ = 0.20. If the noise level is fixed and known, the change brings nothing.
+- **Failure case (predicted, confirmed).** Fine texture inflates σ̂ (median ×1.72 at
+  σ = 0.05). The modified method still beats the fixed λ, but it loses 1.09 / 0.14 dB to the
+  true-σ reference, and it keeps 11% of the texture where the reference keeps 24%. On textured
+  images at σ = 0.05, both methods score *below the noisy input*: TV erases the texture.
+- **Cost.** σ̂ takes ~0.1 ms. Iterations grow with λ relative to the noise. The modified
+  method needs a similar ~3 700–4 600 iterations at every level, while the baseline hits the
+  10 000 cap at σ ≤ 0.10 but needs only ~1 700 at σ = 0.20. So the change is faster at low
+  noise and ~2.6× slower at high noise. Capped runs were re-checked: running 6× longer changed
+  PSNR by ≤ 0.011 dB.
 
 ---
 
@@ -99,8 +117,8 @@ All commands run from the repository root. Output folders are created automatica
 |---|---|---|---|
 | `python -m pytest -q` | 42 checks (operators, solver, modification, data, metrics, stats) | ~20 s | `42 passed` (one optional scikit-image test is skipped if that package is absent) |
 | `python demo.py` | one test image (seed 1001, σ = 0.20), both methods, printed comparison | ~5 s | `results/demo/demo_plain_seed1001_sigma0.20.png` |
-| `python run_experiments.py --config configs/smoke.json` | **smoke run**: every stage at toy size, both methods | ~40 s | `results/smoke/` (CSV, JSON, figures, tables) |
-| `python run_experiments.py --config configs/final.json` | **full evaluation** reported here | ~25–30 min | `results/final/` |
+| `python run_experiments.py --config configs/smoke.json` | **smoke run**: every stage at toy size (64×64, development seeds), both methods | ~40 s | `results/smoke/` (CSV, JSON, figures, tables) |
+| `python run_experiments.py --config configs/final.json` | **full evaluation** reported here | ~20–25 min | `results/final/` |
 | `python run_experiments.py --config configs/final.json --stages figures` | redraw figures/tables from saved CSVs only | ~10 s | `results/final/figures/`, `results/final/tables/` |
 
 \*On the tested machine with 2 worker processes. Use `--workers 1` to run serially (about twice as long) or
@@ -118,9 +136,10 @@ Other `demo.py` options: `--seed`, `--sigma`, `--texture` (checkerboard stress i
 | `test_cases.csv` | one row per (setting, test image, variant): λ, σ̂, PSNR, MSE, edge/flat MSE, texture retention, iterations |
 | `summary.csv` | paired comparisons per setting/metric: mean difference, SD, 95% CI, median, wins, Wilcoxon p |
 | `timing.csv`, `timing_size.csv`, `timing_sigma_estimate.json` | runtime measurements |
-| `figures/fig1…fig5` (PNG + PDF) | figures used in the report |
+| `figures/fig1…fig5` (PNG + PDF) | report figures, same numbering: 1 overall comparison, 2 example, 3 stress, 4 cost, 5 development study + convergence |
+| `cap_check.csv`, `cap_check.json` | runs that hit the iteration cap, re-solved with a 6× larger cap |
 | `tables/results_table.{md,tex}`, `tables/macros.tex` | tables and numbers used by the report, generated from the CSVs |
-| `environment.json` | versions, CPU, git commit, full config |
+| `environment.json` | versions, CPU, git commit per stage, full config |
 
 Expected numerical tolerance on another machine: quality metrics and iteration counts should
 match to floating-point roundoff, because everything is seeded and deterministic. Runtimes will
