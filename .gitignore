@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Environments
+.venv/
+venv/
+env/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+
+# Large or regenerable outputs (small CSV/PNG results ARE committed)
+results/smoke/
+results/**/raw_*.npy
+
+# LaTeX build files (report.pdf IS committed)
+report/*.aux
+report/*.log
+report/*.out
+report/*.fls
+report/*.fdb_latexmk
+report/*.synctex.gz
+report/*.toc
+report/*.bbl
+report/*.blg
+
+# Secrets (never commit)
+.env
+*.key
