@@ -101,7 +101,7 @@ tested. The code is pure NumPy/SciPy, so no platform-specific steps are expected
 ## Install
 
 ```bash
-git clone <YOUR-REPOSITORY-URL>
+git clone https://github.com/vcreddy1995-hue/tv-denoise-adaptive.git
 cd tv-denoise-adaptive
 git checkout v1.0-submission
 python -m venv .venv
