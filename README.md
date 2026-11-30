@@ -1,7 +1,7 @@
 # TV denoising with a noise-adaptive regularization weight
 
 **EEP55C36 Computational Methods and Algorithms, final project, Track I (image processing).**
-Ashwin Sathyanarayanan Astapatri (26334122), Trinity College Dublin.
+Chiranjeevi Reddy (26333762), Trinity College Dublin.
 
 This project reproduces the **total-variation (TV) denoising algorithm of Chambolle (2004)**
 and tests **one change**: instead of one fixed regularization weight λ for every image, it
