@@ -118,3 +118,11 @@ bias, which is a real stress for the estimator. Chosen as the stress case.
 
 **Next (owner):** fill in the repository URL and the contribution statement, push, tag
 `v1.0-submission`, and record the hash.
+
+## 7. History rewrite (author name only)
+
+The commit author name and email were corrected on all commits with `git filter-branch`.
+Contents and dates are unchanged, but the hashes changed. `results/final/environment.json` and
+the report still cite the hashes from before the rewrite:
+`ddf46fa` → `45e1d8a` (scaling, validation, test, stress, timing stages) and
+`6f0ea90` → `676fb9a` (capcheck stage).
